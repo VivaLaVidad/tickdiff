@@ -1,0 +1,51 @@
+name: C++20 Build & Test Matrix
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: CMake C++20 Release (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure CMake (Release)
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build library, CLI, and unit tests
+        run: cmake --build build --config Release --parallel
+
+      - name: Run deterministic unit tests (CTest)
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Run 65,536-frame Merkle bisection & ddmin benchmark
+        id: bench
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            BIN="./build/Release/tickdiff.exe"
+          else
+            BIN="./build/tickdiff"
+          fi
+          OUT=$("$BIN" bench)
+          echo "$OUT"
+          {
+            echo "### tickdiff Release Benchmark (\`${{ matrix.os }}\`)"
+            echo '```json'
+            echo "$OUT"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
